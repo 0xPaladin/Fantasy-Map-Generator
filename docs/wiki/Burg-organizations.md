@@ -87,6 +87,8 @@ Each building card lets you:
 - remove it, or sell it for half its create cost when a capital pool is tracked;
 - add rooms, choose each room's capital output or **Private**, toggle **Furnishings**, **Fortification** or **Broken** pills, upgrade it along its Pathfinder upgrade path, or remove it.
 
+The PF1e names are aliased to the PF2e Kingmaker structures used by [Pathfinder kingdoms](Pathfinder.md): the **Search buildings** box accepts either name (for example Shop ↔ General Store), and an aliased building shows its kingdom counterpart. A kingdom settlement structure can also be linked to one building here. The link is optional and keeps both records independent; the building card shows the linked **Kingdom structure**, and removing or selling the building clears that link.
+
 ### Ships and caravans
 
 Six templates are mobile buildings:

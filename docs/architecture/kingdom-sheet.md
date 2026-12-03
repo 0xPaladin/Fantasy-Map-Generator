@@ -27,7 +27,9 @@ A separate dialog (`Controllers.SettlementEditor`, `DIALOG_ID = "settlementEdito
 2. the burg's **Kingdom settlement** line in the Burg editor;
 3. `Controllers.SettlementEditor.open(burgId)` on the console.
 
-It renders a **Growth card** (title, green/red condition pills, Grow or Force Grow), then a split area: the left side holds the **Infrastructure card** (add/remove rows, border/wall/bridge flags, a compact borders line) and the **Buildings card** (3×3 blocks of 2×2 lot selects), while the fixed-width right side is the **Info card**. Empty slots are select boxes; occupied slots show a ℹ beside the select that fills the Info card with the structure's requirements and benefits. **Building, repair, upgrade, demolition and growth are free in GM mode** — only lot geometry is enforced. All actions go through `Kingdom`; the controller never edits `burg.kingdom`.
+It renders a **Growth card** (title, green/red condition pills, Grow or Force Grow), then a split area: the left side holds the **Infrastructure card** (add/remove rows, border/wall/bridge flags, a compact borders line) and the **Buildings card** (3×3 blocks of 2×2 lot selects), while the fixed-width right side is the **Info card**. Empty slots are select boxes; occupied slots show a ℹ beside the select that fills the Info card with the structure's requirements and benefits. The Buildings card has a search box that filters the lot selects in place by PF2e name or PF1e burg-building alias. **Building, repair, upgrade, demolition and growth are free in GM mode** — only lot geometry is enforced. All actions go through `Kingdom`; the controller never edits `burg.kingdom`.
+
+The Info card also shows the **Burg organizations** equivalent when one exists, and a **Burg building** select that links the instance to a `burg.downtime.buildings` record or creates one from the matching PF1e template. The link is optional metadata: the two records stay independent, removing the burg building clears the link, and the burg building's card shows the linked kingdom structure.
 
 ## Where things live
 
@@ -35,6 +37,7 @@ It renders a **Growth card** (title, green/red condition pills, Grow or Force Gr
 | --- | --- |
 | Types | `src/types/kingdom.ts` |
 | Rule tables | `src/data/kingmaker.ts` (core), `kingmaker-activities.ts` (41), `kingmaker-events.ts` (45 + d% table), `kingmaker-structures.ts` (76) |
+| Building aliases | `src/data/pathfinder-building-aliases.ts` — PF2e ↔ PF1e conceptual pairs for search and display |
 | FMG adapter | `src/model/political/kingdom-seed.ts` — derives suggestions from map data |
 | Model | `src/model/political/kingdom.ts` — `Kingdom` singleton: CRUD + derived values |
 | Settlements | `src/model/political/kingdom-settlements.ts` — Urban Grid geometry and derived settlement values |
@@ -47,7 +50,7 @@ It renders a **Growth card** (title, green/red condition pills, Grow or Force Gr
 
 `state.kingdom?: KingdomSheet` — created by the dialog ("Found kingdom"), removed with "Remove sheet". Round-trips through `.map` saves automatically (whole-object stringify of `pack.states`). Size is **never stored**: it is derived from the state's provinces.
 
-`burg.kingdom?: KingdomSettlement` holds the settlement's Urban Grid and structures. It is created lazily by `Kingdom.ensureSettlement(burgId)` on first access (village = 1 buildable block, water edge when the province has river/lake/swamp), persists through `.map` saves, and is deleted with the kingdom sheet. Settlement type is stored there so growth survives; otherwise it derives from population. `pendingBuilds` keeps a failed build's paid placement for a free retry next turn.
+`burg.kingdom?: KingdomSettlement` holds the settlement's Urban Grid and structures. It is created lazily by `Kingdom.ensureSettlement(burgId)` on first access (village = 1 buildable block, water edge when the province has river/lake/swamp), persists through `.map` saves, and is deleted with the kingdom sheet. Settlement type is stored there so growth survives; otherwise it derives from population. `pendingBuilds` keeps a failed build's paid placement for a free retry next turn. A structure instance may store `downtimeBuildingId`, a loose link to one of the burg's PF1e downtime buildings; the record itself is not shared or merged.
 
 ## Settlement operations
 
@@ -58,6 +61,7 @@ All building is **free in GM mode**: costs, checks and activity limits are shown
 - `upgradeStructure(burgId, instanceId, structureId)` — checks `upgradeFrom`, expands the footprint inside the block when needed, and replaces the instance in place; no cost or roll.
 - `demolishLot(burgId, lot)` / `demolishStructure(burgId, instanceId)` — clears Rubble or removes a structure; no check, no recovery roll, no Unrest.
 - `growSettlement(burgId)` — switches to the next type freely (adding the second metropolis grid at metropolis). The usual milestone XP is awarded only when the informational checklist was met.
+- `linkStructureToDowntimeBuilding(burgId, instanceId, buildingId | null)` — optional cross-link to a PF1e burg building; validates the target and stores only the id. `clearDowntimeLinks` drops it when the burg building is sold or removed.
 - `setBorder(burgId, grid, side, "land" | "water")` — always available; the province's water is a hint, not a lock.
 - `addProvinceImprovement` / `removeProvinceImprovement` — free territory edits (Farmland, Work Site, Roads, Fortified, Cleared, River).
 - `itemBonusFor(stateId, activityId, skill?, provinceId?)` — the best structure item bonus for the activity: identical structures stack up to the settlement type's Max Item Bonus, different structures take the higher, overlapping settlements take the higher single-settlement bonus. Capital structures apply kingdom-wide; others cover their influence radius (province adjacency via cell neighbours, 0 for islands until bridged). Applied to `attemptActivity` and the Build/Repair/Demolish checks.

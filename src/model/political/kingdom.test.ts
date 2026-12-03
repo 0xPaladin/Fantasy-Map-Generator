@@ -402,6 +402,46 @@ describe("kingdom model", () => {
     expect(settlement.grids[0].bridges.n).toBeUndefined();
   });
 
+  it("links a structure to a burg downtime building and keeps the link through an upgrade", () => {
+    const { settlement } = readySettlement(4);
+    expect(Kingdom.buildStructure(1, "generalStore")).not.toBeTypeOf("string");
+    (pack as { burgs: { downtime?: unknown }[] }).burgs[1].downtime = {
+      organizations: [],
+      buildings: [{ id: "b1", name: "The Old Shop", templateId: "shop", rooms: [] }]
+    };
+    const instance = settlement.structures[0];
+
+    expect(Kingdom.linkStructureToDowntimeBuilding(1, instance.id, "b1")).toBeNull();
+    expect(instance.downtimeBuildingId).toBe("b1");
+    expect(Kingdom.structuresLinkedToDowntimeBuilding(1, "b1")).toEqual([instance]);
+
+    expect(Kingdom.upgradeStructure(1, instance.id, "marketplace")).not.toBeTypeOf("string");
+    expect(instance.downtimeBuildingId).toBe("b1");
+
+    expect(Kingdom.linkStructureToDowntimeBuilding(1, instance.id, null)).toBeNull();
+    expect(instance.downtimeBuildingId).toBeUndefined();
+  });
+
+  it("rejects links to unknown structures and burg buildings", () => {
+    const { settlement } = readySettlement();
+    expect(Kingdom.buildStructure(1, "houses")).not.toBeTypeOf("string");
+    const instance = settlement.structures[0];
+
+    expect(Kingdom.linkStructureToDowntimeBuilding(1, "missing", "b1")).toBe("Unknown structure");
+    expect(Kingdom.linkStructureToDowntimeBuilding(1, instance.id, "missing")).toBe("Unknown burg building");
+    expect(instance.downtimeBuildingId).toBeUndefined();
+  });
+
+  it("clears links when a burg downtime building leaves", () => {
+    const { settlement } = readySettlement();
+    expect(Kingdom.buildStructure(1, "houses")).not.toBeTypeOf("string");
+    const instance = settlement.structures[0];
+    instance.downtimeBuildingId = "b1";
+
+    Kingdom.clearDowntimeLinks(1, "b1");
+    expect(instance.downtimeBuildingId).toBeUndefined();
+  });
+
   it("builds and demolishes infrastructure without occupying lots", () => {
     const { settlement } = readySettlement(7);
     const sheet = Kingdom.get(1)!;

@@ -129,6 +129,46 @@ describe("BurgOrganizationsEditor", () => {
     expect(dialog().querySelectorAll(`.boCard[data-building="${building.id}"] tbody tr`)).toHaveLength(5);
   });
 
+  it("filters building templates by their own or the kingdom structure name", () => {
+    open();
+    const search = dialog().querySelector<HTMLInputElement>("#boNewBuildingSearch")!;
+    search.value = "General Store";
+    search.dispatchEvent(new Event("input", { bubbles: true }));
+
+    let options = [...dialog().querySelectorAll<HTMLOptionElement>("#boNewBuildingTemplate option")].map(o => o.value);
+    expect(options).toContain("shop");
+    expect(options).not.toContain("tavern");
+
+    search.value = "Tavern, Luxury";
+    search.dispatchEvent(new Event("input", { bubbles: true }));
+    options = [...dialog().querySelectorAll<HTMLOptionElement>("#boNewBuildingTemplate option")].map(o => o.value);
+    expect(options).toContain("tavern");
+    expect(options).not.toContain("shop");
+  });
+
+  it("names the kingdom equivalent and shows linked kingdom structures", () => {
+    const building = BurgDowntime.addBuilding(1, { templateId: "shop" });
+    burg.kingdom = {
+      type: "village",
+      grids: [],
+      structures: [
+        {
+          id: "s1",
+          structureId: "generalStore",
+          grid: 0,
+          lots: [0],
+          builtTurn: 1,
+          downtimeBuildingId: building.id
+        }
+      ]
+    };
+    open();
+
+    const card = dialog().querySelector<HTMLElement>(`.boCard[data-building="${building.id}"]`)!;
+    expect(card.textContent).toContain("Kingdom: General Store");
+    expect(card.textContent).toContain("Kingdom structure: General Store");
+  });
+
   it("constructs a mobile building and changes its status", () => {
     open();
     const groups = Array.from(

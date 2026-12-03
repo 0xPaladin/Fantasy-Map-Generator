@@ -144,7 +144,7 @@ describe("SettlementEditor", () => {
     change('[data-building-lot="0"]', "houses");
     expect(settlement().structures[0]).toMatchObject({ structureId: "houses", lots: [0] });
     expect((document.querySelector('[data-building-lot="0"]') as HTMLSelectElement).value).toBe("houses");
-    expect(document.querySelector('[data-info-structure="houses"]')).not.toBeNull();
+    expect(document.querySelector(".seLotCell [data-info-key]")).not.toBeNull();
     expect(sheet.rp).toBe(100); // free building: no cost is charged
   });
 
@@ -154,9 +154,60 @@ describe("SettlementEditor", () => {
     expect(document.querySelector(".seInfoCard")?.textContent).toContain("Info");
 
     change('[data-building-lot="0"]', "houses");
-    click('[data-info-structure="houses"]');
+    click(".seLotCell [data-info-key]");
     expect(document.querySelector(".seInfoCard")?.textContent).toContain("Houses");
     expect(document.querySelector(".seInfoCard")?.textContent).toContain("DC 15");
+  });
+
+  it("shows the burg organization equivalent and links a structure to a burg building", () => {
+    Kingdom.create(1, {});
+    (pack as { burgs: { downtime?: unknown }[] }).burgs[1].downtime = {
+      organizations: [],
+      buildings: [{ id: "b1", name: "The Old Shop", templateId: "shop", rooms: [] }]
+    };
+    SettlementEditor.open(1);
+
+    change('[data-building-lot="0"]', "generalStore");
+    click(".seLotCell [data-info-key]");
+    expect(document.querySelector(".seInfoCard")?.textContent).toContain("Burg organizations");
+    expect(document.querySelector(".seInfoCard")?.textContent).toContain("Shop");
+
+    change("[data-link-building]", "b1");
+    expect(settlement().structures[0].downtimeBuildingId).toBe("b1");
+    expect((document.querySelector("[data-link-building]") as HTMLSelectElement).value).toBe("b1");
+  });
+
+  it("creates a burg building from a template when linking", () => {
+    Kingdom.create(1, {});
+    SettlementEditor.open(1);
+
+    change('[data-building-lot="0"]', "generalStore");
+    click(".seLotCell [data-info-key]");
+    change("[data-link-building]", "template:shop");
+
+    const downtime = (pack as { burgs: { downtime?: { buildings: unknown[] } }[] }).burgs[1].downtime;
+    if (!downtime) throw new Error("expected downtime state");
+    expect(downtime.buildings).toHaveLength(1);
+    expect(downtime.buildings[0]).toMatchObject({ name: "General Store", templateId: "shop" });
+    expect(settlement().structures[0].downtimeBuildingId).toBe((downtime.buildings[0] as { id: string }).id);
+  });
+
+  it("filters buildings by their own or the burg organization name", () => {
+    Kingdom.create(1, {});
+    SettlementEditor.open(1);
+    const search = document.querySelector<HTMLInputElement>("#seBuildingSearch")!;
+
+    search.value = "shop";
+    search.dispatchEvent(new Event("input", { bubbles: true }));
+    let options = [...document.querySelectorAll<HTMLOptionElement>('[data-building-lot="0"] option')].map(o => o.value);
+    expect(options).toContain("generalStore");
+    expect(options).not.toContain("houses");
+
+    search.value = "house";
+    search.dispatchEvent(new Event("input", { bubbles: true }));
+    options = [...document.querySelectorAll<HTMLOptionElement>('[data-building-lot="0"] option')].map(o => o.value);
+    expect(options).toContain("houses");
+    expect(options).not.toContain("generalStore");
   });
 
   it("adds, edits and removes infrastructure rows", () => {

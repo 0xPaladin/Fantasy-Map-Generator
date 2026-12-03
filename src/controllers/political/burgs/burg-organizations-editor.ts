@@ -1,3 +1,4 @@
+import { kingdomAliasNamesForDowntime, matchesDowntimeBuildingQuery } from "@/data/pathfinder-building-aliases";
 import {
   getPfBuilding,
   getPfManager,
@@ -13,6 +14,8 @@ import {
 import { BurgDowntime } from "@/model/political/burg-downtime";
 import type { Burg } from "@/model/political/burgs-generator";
 import { FateSheets } from "@/model/political/fate-sheets";
+import { Kingdom } from "@/model/political/kingdom";
+import { structureDef } from "@/model/political/kingdom-settlements";
 import { getMoneySymbol } from "@/model/units";
 import type { FateOrganization } from "@/types/fate";
 import type {
@@ -25,7 +28,8 @@ import type {
   DowntimeCapitalCost,
   DowntimeCapitalPool,
   DowntimeCapitalType,
-  DowntimeOrganizationBreakdown
+  DowntimeOrganizationBreakdown,
+  PfBuildingDef
 } from "@/types/pathfinder-downtime";
 import { Dialog } from "@/ui/dialog/dialog";
 import { bindFateSheetEvents, fateSheetStyle, renderFateSheetBody } from "@/ui/fate-sheet-view";
@@ -60,6 +64,7 @@ let activeTab: Tab = "organizations";
 let cleanupRulePill: (() => void) | undefined;
 const collapsedOrganizations = new Set<string>();
 const collapsedBuildings = new Set<string>();
+let buildingTemplateFilter = "";
 
 function isFateMode(): boolean {
   return FateSheets.getRuleSystem() === "fate";
@@ -85,6 +90,7 @@ function open(burgId: number, onClose?: () => void): void {
   activeTab = "organizations";
   collapsedOrganizations.clear();
   collapsedBuildings.clear();
+  buildingTemplateFilter = "";
 
   Dialog.destroy(DIALOG_ID);
   ensureEl("dialogs").insertAdjacentHTML("beforeend", markup(burg));
@@ -102,6 +108,7 @@ function open(burgId: number, onClose?: () => void): void {
   const root = ensureEl(DIALOG_ID);
   root.addEventListener("click", onClick);
   root.addEventListener("change", onChangeEvent);
+  root.addEventListener("input", onInputEvent);
   cleanupRulePill = bindRuleSystemPill(root, () => {
     const titleEl = root.closest(".ui-dialog")?.querySelector(".ui-dialog-title");
     if (titleEl) titleEl.textContent = dialogTitle(burg);
@@ -129,6 +136,7 @@ function close(): void {
   onChange = undefined;
   collapsedOrganizations.clear();
   collapsedBuildings.clear();
+  buildingTemplateFilter = "";
   Dialog.destroy(DIALOG_ID);
   callback?.();
 }
@@ -650,31 +658,41 @@ function renderTeamRow(
   </tr>`;
 }
 
-function renderBuildingQuick(): string {
-  const buildingOptions = (buildings: typeof BUILDINGS) =>
-    buildings
+function buildingTemplateOptions(query = buildingTemplateFilter): string {
+  const search = query.trim().toLowerCase();
+  const buildings = search
+    ? BUILDINGS.filter(building => matchesDowntimeBuildingQuery(building.id, search))
+    : BUILDINGS;
+  const buildingOptions = (list: readonly PfBuildingDef[]) =>
+    list
       .map(
         building =>
           `<option value="${building.id}">${escapeHtml(building.name)} · ${building.referenceCost.gp} gp · ${building.rooms.reduce((sum, room) => sum + room.count, 0)} ${t("rooms")}</option>`
       )
       .join("");
-  const structures = BUILDINGS.filter(building => !building.vehicleKind);
-  const ships = BUILDINGS.filter(building => building.vehicleKind === "ship");
-  const caravans = BUILDINGS.filter(building => building.vehicleKind === "caravan");
-  const groups = [
+  const structures = buildings.filter(building => !building.vehicleKind);
+  const ships = buildings.filter(building => building.vehicleKind === "ship");
+  const caravans = buildings.filter(building => building.vehicleKind === "caravan");
+  return [
     `<optgroup label="${t("Structures")}">${buildingOptions(structures)}</optgroup>`,
     ships.length ? `<optgroup label="${t("Ships")}">${buildingOptions(ships)}</optgroup>` : "",
     caravans.length ? `<optgroup label="${t("Caravans")}">${buildingOptions(caravans)}</optgroup>` : ""
   ].join("");
+}
+
+function renderBuildingQuick(): string {
   const organizationOptions = (state()?.organizations ?? [])
     .map(organization => `<option value="${organization.id}">${escapeHtml(organization.name)}</option>`)
     .join("");
 
   return `<div class="boQuick">
     <input id="boNewBuildingName" placeholder="${t("Building name")}" />
+    <input id="boNewBuildingSearch" type="search" placeholder="${t("Search buildings")}" value="${escapeHtml(
+      buildingTemplateFilter
+    )}" data-tip="${t("Search by name, including kingdom structure equivalents")}" />
     <select id="boNewBuildingTemplate">
       <option value="">${t("Custom building")}</option>
-      ${groups}
+      ${buildingTemplateOptions()}
     </select>
     <select id="boNewBuildingOrg">
       <option value="">${t("No linked organization")}</option>
@@ -721,6 +739,10 @@ function renderBuildingCard(burg: Burg, building: BurgBuilding): string {
         )
         .join("")}</select>`
     : "";
+  const kingdomAliases = building.templateId ? kingdomAliasNamesForDowntime(building.templateId) : [];
+  const kingdomLinks = Kingdom.structuresLinkedToDowntimeBuilding(burg.i, building.id)
+    .map(instance => structureDef(instance)?.name)
+    .filter((name): name is string => Boolean(name));
 
   return `<div class="boCard" data-building="${building.id}" data-collapsed="${collapsed}">
     <div class="boBuildingHead">
@@ -738,7 +760,10 @@ function renderBuildingCard(burg: Burg, building: BurgBuilding): string {
       <div class="boBuildingMeta">
         ${vehicleBadge}
         ${vehicleStatus}
-        <span class="boMuted">${escapeHtml(template?.name ?? t("Custom building"))}</span>
+        <span class="boMuted">${escapeHtml(template?.name ?? t("Custom building"))}${
+          kingdomAliases.length ? ` · ${t("Kingdom")}: ${escapeHtml(kingdomAliases.join(", "))}` : ""
+        }</span>
+        ${kingdomLinks.length ? `<span class="boBadge">${t("Kingdom structure")}: ${escapeHtml(kingdomLinks.join(", "))}</span>` : ""}
         ${linked}
       </div>
       <div class="boBuildingActions">
@@ -1020,6 +1045,21 @@ function onClick(event: Event): void {
       if (buildingId && roomId && run(() => BurgDowntime.removeRoom(burg.i!, buildingId, roomId))) update();
       break;
   }
+}
+
+function onInputEvent(event: Event): void {
+  const target = event.target as HTMLElement;
+  if (target.id !== "boNewBuildingSearch") return;
+  buildingTemplateFilter = (target as HTMLInputElement).value;
+  refreshBuildingTemplateOptions();
+}
+
+function refreshBuildingTemplateOptions(): void {
+  const select = findEl(DIALOG_ID)?.querySelector<HTMLSelectElement>("#boNewBuildingTemplate");
+  if (!select) return;
+  const current = select.value;
+  select.innerHTML = `<option value="">${t("Custom building")}</option>${buildingTemplateOptions()}`;
+  select.value = current;
 }
 
 function onChangeEvent(event: Event): void {

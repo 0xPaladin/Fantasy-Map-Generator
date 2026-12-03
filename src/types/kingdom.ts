@@ -176,6 +176,8 @@ export interface KingdomStructureInstance {
   builtTurn: number;
   /** guildhall / trade shop trade focus */
   focus?: string;
+  /** optional link to a `burg.downtime.buildings` instance; both records stay independent */
+  downtimeBuildingId?: string;
 }
 
 export type SettlementSide = "n" | "e" | "s" | "w";

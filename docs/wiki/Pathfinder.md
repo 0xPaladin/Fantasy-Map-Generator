@@ -70,6 +70,24 @@ The **Settlement Editor** contains:
 
 **Building is free in GM mode.** The costs, construction checks and skill requirements are informational: placing, replacing, repairing and removing a structure never spends RP or commodities, never uses an activity, and never fails a roll. The GM can put any structure in any free lots, including beyond the settlement type's usual block count. The growth checklist is likewise informational; **Grow**/Force Grow always works. The first growth to Town/City/Metropolis awards the usual milestone XP only when the checklist was actually met, so early story-driven growth does not inflate XP.
 
+#### Building names across the two layers
+
+The PF2e structure catalog and the PF1e burg-building catalog stay separate. The **Search buildings** box accepts either name, and the Info card lists the counterpart under **Burg organizations**:
+
+| Kingdom structure | Burg organization building |
+| :--- | :--- |
+| Alchemy Laboratory | Alchemist |
+| Arcanist's Tower | Caster's Tower |
+| Cemetery | Graveyard |
+| General Store | Shop |
+| Houses | House |
+| Illicit Market | Black Market |
+| Keep | Fort |
+| Festival Hall / Opera House | Dance Hall |
+| Tavern, Dive / Popular / Luxury / World-Class | Tavern |
+
+The Info card's **Burg building** select links the placed structure to one building in that burg's **Organizations & Buildings** editor, or creates a building from the matching PF1e template. The link is optional and keeps the records independent: each layer keeps its own costs and effects, and removing the burg building clears the link. The burg building's card shows the linked **Kingdom structure**.
+
 Still handled as game state:
 
 - Damaged structures stop providing their effects until repaired.

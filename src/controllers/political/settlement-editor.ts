@@ -4,6 +4,13 @@
 
 import { COMMODITY_LABELS, MILESTONES, SETTLEMENT_TYPES, SKILL_LABELS } from "@/data/kingmaker";
 import { STRUCTURES, type StructureDef } from "@/data/kingmaker-structures";
+import {
+  downtimeAliasesForKingdom,
+  downtimeAliasNamesForKingdom,
+  matchesKingdomStructureQuery
+} from "@/data/pathfinder-building-aliases";
+import { getPfBuilding, PF_BUILDINGS_CATALOG } from "@/data/pathfinder-downtime";
+import { BurgDowntime } from "@/model/political/burg-downtime";
 import type { Burg } from "@/model/political/burgs-generator";
 import { Kingdom, type SettlementActionResult, type SettlementGrowthResult } from "@/model/political/kingdom";
 import {
@@ -37,6 +44,7 @@ let currentBurgId: number | null = null;
 let gridIndex = 0;
 let info: string | null = null;
 let infraDraft = false;
+let buildingFilter = "";
 let error: string | null = null;
 let result: SettlementActionResult | null = null;
 let growthNote: string | null = null;
@@ -57,6 +65,7 @@ function open(burgId: number, onChange?: () => void): void {
   gridIndex = 0;
   info = null;
   infraDraft = false;
+  buildingFilter = "";
   error = null;
   result = null;
   growthNote = null;
@@ -74,6 +83,7 @@ function open(burgId: number, onChange?: () => void): void {
   const root = ensureEl(DIALOG_ID);
   root.addEventListener("click", onClick);
   root.addEventListener("change", handleChange);
+  root.addEventListener("input", onInput);
   render();
 }
 
@@ -82,6 +92,7 @@ function close(): void {
   currentBurgId = null;
   info = null;
   infraDraft = false;
+  buildingFilter = "";
   notifyChange = undefined;
 }
 
@@ -106,6 +117,9 @@ function render(): void {
   const sheet = currentSheet();
   if (!burg || !settlement || !sheet) return;
   if (gridIndex >= settlement.grids.length) gridIndex = 0;
+  if (info && info !== "empty" && info !== "rubble" && !settlement.structures.some(instance => instance.id === info)) {
+    info = null;
+  }
   ensureEl("seHeader").innerHTML = renderHeader(burg, settlement);
   ensureEl("seBody").innerHTML = renderBody(settlement, sheet);
   ensureEl("seFooter").innerHTML = `<button id="seClose">${t("Close")}</button>`;
@@ -235,7 +249,7 @@ function renderInfrastructureRow(instance: KingdomStructureInstance): string {
       ).join("")}</select>`
     : `<select class="seHiddenSelect" disabled><option>${t("Grid-wide")}</option></select>`;
   return `<tr>
-    <td>${infoButton(instance.structureId)}</td>
+    <td>${infoButton(instance.id)}</td>
     <td><select class="seHiddenSelect" data-infra-instance="${instance.id}">${options}</select></td>
     <td>${flags}</td>
     <td><button type="button" class="seTrash" data-infra-remove="${instance.id}" data-tip="${t(
@@ -269,7 +283,12 @@ function renderBorders(grid: KingdomSettlement["grids"][number]): string {
 
 function renderBuildings(settlement: KingdomSettlement): string {
   return `<div class="seCard">
-    <div class="seSectionHead"><span class="seSectionTitle">${t("Buildings")}</span></div>
+    <div class="seSectionHead">
+      <span class="seSectionTitle">${t("Buildings")}</span>
+      <input id="seBuildingSearch" class="seSearch" type="search" placeholder="${t("Search buildings")}" value="${escapeHtml(
+        buildingFilter
+      )}" data-tip="${t("Search by name, including burg organization equivalents")}" />
+    </div>
     <div class="seGrid">${Array.from({ length: 9 }, (_, block) => renderBlock(settlement, block)).join("")}</div>
   </div>`;
 }
@@ -297,21 +316,31 @@ function renderLot(settlement: KingdomSettlement, lot: number): string {
   else classes.push("occupied");
   const options = buildingOptions(def?.id);
   const rubbleOption = rubble ? `<option value="__rubble" selected>${t("Rubble")}</option>` : "";
-  const infoId = def?.id ?? (rubble ? "rubble" : "empty");
+  const infoKey = instance?.id ?? "rubble";
   return `<div class="${classes.join(" ")}">
     <select class="seLotSelect" data-building-lot="${lot}"><option value="">${t(
       "Empty"
     )}</option>${rubbleOption}${options}</select>
-    ${def || rubble ? infoButton(infoId) : ""}
+    ${def || rubble ? infoButton(infoKey) : ""}
   </div>`;
 }
 
 // --- info box ---
 
-function infoButton(structureId: string): string {
-  return `<button type="button" class="seInfoBtn" data-info-structure="${structureId}" data-tip="${t(
-    "Show details"
-  )}">ℹ</button>`;
+function infoButton(key: string): string {
+  return `<button type="button" class="seInfoBtn" data-info-key="${key}" data-tip="${t("Show details")}">ℹ</button>`;
+}
+
+function infoInstance(): KingdomStructureInstance | undefined {
+  if (!info || info === "empty" || info === "rubble") return undefined;
+  return currentSettlement()?.structures.find(instance => instance.id === info);
+}
+
+function infoStructureDef(): StructureDef | undefined {
+  const instance = infoInstance();
+  if (instance) return structureDef(instance);
+  if (!info || info === "empty" || info === "rubble") return undefined;
+  return STRUCTURES.find(candidate => candidate.id === info);
 }
 
 function renderInfoCard(): string {
@@ -320,26 +349,27 @@ function renderInfoCard(): string {
       "Click on a piece of Infrastructure or Building to see its information."
     )}</p></div>`;
   }
-  const def = info === "empty" || info === "rubble" ? undefined : STRUCTURES.find(candidate => candidate.id === info);
+  const def = infoStructureDef();
   const title = info === "empty" ? t("Empty lot") : info === "rubble" ? t("Rubble") : (def?.name ?? t("Info"));
-  return `<div class="seCard seInfoCard"><div class="seInfoTitle">${escapeHtml(title)}</div>${renderStructureInfo(
-    info
-  )}</div>`;
+  const body =
+    info === "empty"
+      ? `<p class="seMuted">${t(
+          "Choose a building from the select to place it. Multi-lot buildings need enough free lots in the same block."
+        )}</p>`
+      : info === "rubble"
+        ? `<p class="seMuted">${t(
+            "Rubble blocks building until cleared. Choose Empty in the building select to clear it."
+          )}</p>`
+        : def
+          ? renderStructureInfo(def)
+          : "";
+  const instance = infoInstance();
+  return `<div class="seCard seInfoCard"><div class="seInfoTitle">${escapeHtml(title)}</div>${body}${
+    instance ? renderDowntimeLink(instance) : ""
+  }</div>`;
 }
 
-function renderStructureInfo(id: string): string {
-  if (id === "empty") {
-    return `<p class="seMuted">${t(
-      "Choose a building from the select to place it. Multi-lot buildings need enough free lots in the same block."
-    )}</p>`;
-  }
-  if (id === "rubble") {
-    return `<p class="seMuted">${t(
-      "Rubble blocks building until cleared. Choose Empty in the building select to clear it."
-    )}</p>`;
-  }
-  const def = STRUCTURES.find(candidate => candidate.id === id);
-  if (!def) return "";
+function renderStructureInfo(def: StructureDef): string {
   const upgradesFrom = (def.upgradeFrom ?? [])
     .map(upgradeId => STRUCTURES.find(candidate => candidate.id === upgradeId)?.name)
     .filter(Boolean)
@@ -373,9 +403,41 @@ function renderStructureInfo(id: string): string {
         .join(" · ") || "—"
     ]
   ];
+  const aliasNames = downtimeAliasNamesForKingdom(def.id);
+  if (aliasNames.length) rows.push([t("Burg organizations"), aliasNames.join(", ")]);
   return `<div class="seInfoGrid">${rows
     .map(([label, value]) => `<div class="seInfoLabel">${label}</div><div>${escapeHtml(value)}</div>`)
     .join("")}</div>`;
+}
+
+function renderDowntimeLink(instance: KingdomStructureInstance): string {
+  const buildings = currentBurg()?.downtime?.buildings ?? [];
+  const linked = instance.downtimeBuildingId ?? "";
+  const def = structureDef(instance);
+  const existingOptions = buildings
+    .map(building => {
+      const template = building.templateId ? getPfBuilding(building.templateId) : undefined;
+      const label = template && template.name !== building.name ? `${building.name} (${template.name})` : building.name;
+      return `<option value="${building.id}" ${building.id === linked ? "selected" : ""}>${escapeHtml(label)}</option>`;
+    })
+    .join("");
+  const templateIds = def
+    ? [...new Set([...(PF_BUILDINGS_CATALOG[def.id] ? [def.id] : []), ...downtimeAliasesForKingdom(def.id)])]
+    : [];
+  const templateOptions = templateIds
+    .map(id => {
+      const template = PF_BUILDINGS_CATALOG[id];
+      return template ? `<option value="template:${id}">${escapeHtml(template.name)}</option>` : "";
+    })
+    .join("");
+  const options = `<option value="">${t("None")}</option>${
+    existingOptions ? `<optgroup label="${t("Existing buildings")}">${existingOptions}</optgroup>` : ""
+  }${templateOptions ? `<optgroup label="${t("Create from template")}">${templateOptions}</optgroup>` : ""}`;
+  const missing =
+    linked && !buildings.some(building => building.id === linked)
+      ? `<span class="seMuted">${t("Missing burg building")}</span>`
+      : "";
+  return `<div class="seLinkRow"><label>${t("Burg building")}<select data-link-building="${instance.id}">${options}</select></label>${missing}</div>`;
 }
 
 // --- handlers ---
@@ -397,9 +459,9 @@ function onClick(event: MouseEvent): void {
     render();
     return;
   }
-  const infoId = target.closest<HTMLElement>("[data-info-structure]")?.dataset.infoStructure;
-  if (infoId) {
-    info = infoId;
+  const infoKey = target.closest<HTMLElement>("[data-info-key]")?.dataset.infoKey;
+  if (infoKey) {
+    info = infoKey;
     render();
     return;
   }
@@ -467,11 +529,51 @@ function handleChange(event: Event): void {
     return;
   }
 
+  const linkInstance = target.dataset.linkBuilding;
+  if (linkInstance) {
+    let buildingId = target.value || null;
+    if (buildingId?.startsWith("template:")) {
+      const templateId = buildingId.slice("template:".length);
+      const instance = currentSettlement()?.structures.find(candidate => candidate.id === linkInstance);
+      const name = instance ? structureDef(instance)?.name : undefined;
+      try {
+        buildingId = BurgDowntime.addBuilding(burg.i, { templateId, name }).id;
+      } catch {
+        tip(t("Cannot create the burg building"), undefined, undefined, 3000);
+        render();
+        return;
+      }
+    }
+    const failure = Kingdom.linkStructureToDowntimeBuilding(burg.i, linkInstance, buildingId);
+    if (failure) tip(failure, undefined, undefined, 3000);
+    notifyChange?.();
+    render();
+    return;
+  }
+
   const buildingLot = target.dataset.buildingLot;
   if (buildingLot) {
     if (target.value === "__rubble") return;
     apply(Kingdom.setStructureAt(burg.i, gridIndex, Number(buildingLot), target.value || null));
   }
+}
+
+function onInput(event: Event): void {
+  const target = event.target as HTMLElement;
+  if (target.id !== "seBuildingSearch") return;
+  buildingFilter = (target as HTMLInputElement).value;
+  filterBuildingSelects(buildingFilter);
+}
+
+function filterBuildingSelects(query: string): void {
+  document.querySelectorAll<HTMLSelectElement>(`#${DIALOG_ID} [data-building-lot]`).forEach(select => {
+    const selected = select.value;
+    const rubble = selected === "__rubble";
+    select.innerHTML = `<option value="">${t("Empty")}</option>${
+      rubble ? `<option value="__rubble" selected>${t("Rubble")}</option>` : ""
+    }${buildingOptions(selected && !rubble ? selected : undefined, query)}`;
+    select.value = selected;
+  });
 }
 
 function apply(response: string | SettlementActionResult | SettlementGrowthResult): void {
@@ -509,11 +611,15 @@ function infrastructureOptions(selectedId?: string): string {
   return groupOptions(INFRASTRUCTURE, selectedId);
 }
 
-function buildingOptions(selectedId?: string): string {
-  return groupOptions(BUILDINGS, selectedId);
+function buildingOptions(selectedId?: string, query = buildingFilter): string {
+  const search = query.trim().toLowerCase();
+  const defs = search
+    ? BUILDINGS.filter(def => def.id === selectedId || matchesKingdomStructureQuery(def.id, search))
+    : BUILDINGS;
+  return groupOptions(defs, selectedId);
 }
 
-function groupOptions(defs: StructureDef[], selectedId?: string): string {
+function groupOptions(defs: readonly StructureDef[], selectedId?: string): string {
   const groups = [
     { id: "building", label: "Building", defs: [] as StructureDef[] },
     { id: "yard", label: "Yard", defs: [] as StructureDef[] },
@@ -581,6 +687,7 @@ function shell(): string {
       #${DIALOG_ID} .seInfoCard { position: sticky; top: 0; max-height: calc(85vh - 14em); overflow-y: auto; }
       #${DIALOG_ID} .seSectionHead { display: flex; align-items: center; justify-content: space-between; gap: 0.5em; }
       #${DIALOG_ID} .seSectionTitle { font-weight: bold; }
+      #${DIALOG_ID} .seSearch { width: 15em; max-width: 55%; font-size: 0.85em; font-weight: normal; }
       #${DIALOG_ID} .seTable { width: 100%; border-collapse: separate; border-spacing: 0; table-layout: fixed; margin: 0.25em 0; }
       #${DIALOG_ID} .seTable th { text-align: left; font-size: 0.82em; font-weight: 600; opacity: 0.8; padding: 0 0.3em; line-height: 1.7em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
       #${DIALOG_ID} .seTable td { border-top: 1px solid #d4d4d4; padding: 0 0.3em; font-size: 0.9em; line-height: 1.6em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -607,6 +714,9 @@ function shell(): string {
       #${DIALOG_ID} .seInfoTitle { font-weight: bold; margin-bottom: 4px; }
       #${DIALOG_ID} .seInfoGrid { display: grid; grid-template-columns: 8em minmax(0, 1fr); gap: 1px 8px; font-size: 0.9em; }
       #${DIALOG_ID} .seInfoLabel { font-weight: 600; opacity: 0.8; }
+      #${DIALOG_ID} .seLinkRow { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3em 0.5em; margin-top: 6px; padding-top: 6px; border-top: 1px solid #e0e0e0; font-size: 0.9em; }
+      #${DIALOG_ID} .seLinkRow label { display: flex; align-items: center; gap: 0.3em; min-width: 0; }
+      #${DIALOG_ID} .seLinkRow select { max-width: 13em; min-width: 0; }
       #${DIALOG_ID} .seButtons { display: flex; flex-wrap: wrap; gap: 0.4em; align-items: center; margin: 0.2em 0; }
       #${DIALOG_ID} .seTab { border: 1px solid #d4d4d4; background: #f7f7f7; padding: 1px 8px; cursor: pointer; }
       #${DIALOG_ID} .seTab.active { background: #e3e3e3; font-weight: bold; }

@@ -3,6 +3,7 @@
 **Created:** 2026-12-01
 **Status:** Phases 1–7 complete (2026-12-02)
 **GM-tool reframe (2026-12-02):** the sheet is a GM tool first. Settlement building, province improvements, activities and growth are unconstrained (costs/DCs/ranks are informational); the Turn tab is a guide plus projection; events resolve by random roll, forced pass or forced fail.
+**Building aliases & cross-links (2026-12-03):** the PF2e structures and PF1e burg downtime buildings stay separate catalogs. `src/data/pathfinder-building-aliases.ts` maps the conceptual pairs for search/display, and a structure instance may optionally store `downtimeBuildingId` to point at one burg building without merging the records.
 **Branch:** `pathfinder`
 **Rules reference:** `docs/plans/kingmaker-kingdom-rules.md` (+ `kingmaker-kingdom-activities.md`, `kingmaker-settlements-structures.md`, `kingmaker-kingdom-events.md`)
 **Pattern to mirror:** `docs/plans/pathfinder-burg-organizations.md` (PF1e burg downtime → `burg.downtime`)

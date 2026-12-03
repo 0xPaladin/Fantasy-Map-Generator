@@ -55,6 +55,7 @@ import type {
   SettlementType
 } from "@/types/kingdom";
 import { rand } from "@/utils/probability-utils";
+import { clearDowntimeLinks as clearBurgDowntimeLinks } from "./kingdom-links";
 import {
   provinceYield,
   scoreFromSelections,
@@ -1000,6 +1001,35 @@ class KingdomModule {
     } else delete instance.border;
     Pack.markChanged();
     return null;
+  }
+
+  /** Link a structure to a burg downtime building; both records stay independent */
+  linkStructureToDowntimeBuilding(burgId: number, instanceId: string, buildingId: string | null): string | null {
+    const context = this.settlementContext(burgId);
+    if (typeof context === "string") return context;
+    const { settlement } = context;
+    const instance = settlement.structures.find(candidate => candidate.id === instanceId);
+    if (!instance) return "Unknown structure";
+    if (!buildingId) {
+      delete instance.downtimeBuildingId;
+      Pack.markChanged();
+      return null;
+    }
+    const building = pack.burgs[burgId]?.downtime?.buildings.find(candidate => candidate.id === buildingId);
+    if (!building) return "Unknown burg building";
+    instance.downtimeBuildingId = buildingId;
+    Pack.markChanged();
+    return null;
+  }
+
+  /** Structures linked to one burg downtime building */
+  structuresLinkedToDowntimeBuilding(burgId: number, buildingId: string): KingdomStructureInstance[] {
+    return pack.burgs[burgId]?.kingdom?.structures.filter(instance => instance.downtimeBuildingId === buildingId) ?? [];
+  }
+
+  /** Drop links after a burg downtime building is sold or removed */
+  clearDowntimeLinks(burgId: number, buildingId: string): void {
+    clearBurgDowntimeLinks(burgId, buildingId);
   }
   repairStructure(
     burgId: number,

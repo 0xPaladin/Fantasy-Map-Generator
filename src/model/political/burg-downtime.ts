@@ -7,6 +7,7 @@ import {
   PF_CAPITAL_COSTS
 } from "@/data/pathfinder-downtime";
 import type { Burg } from "@/model/political/burgs-generator";
+import { clearDowntimeLinks } from "@/model/political/kingdom-links";
 import type {
   BurgBuilding,
   BurgDowntimeState,
@@ -499,6 +500,7 @@ class BurgDowntimeModule {
       organization.buildingIds = organization.buildingIds.filter(id => id !== buildingId);
     }
     if (options.sell && state.capital) creditCapital(state.capital, cost, 0.5);
+    clearDowntimeLinks(burgId, buildingId);
     this.commit(burg);
   }
 
