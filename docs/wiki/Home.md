@@ -61,7 +61,9 @@ To report a problem or propose a feature, see [Reporting bugs and suggesting ide
 [Scale and distance](https://github.com/Azgaar/Fantasy-Map-Generator/wiki/Scale-and-distance)
 
 **Fork features**
+[Pathfinder kingdoms and organizations](https://github.com/0xPaladin/Fantasy-Map-Generator/wiki/Pathfinder) ·
 [Factions](https://github.com/0xPaladin/Fantasy-Map-Generator/wiki/Factions) ·
+[Burg organizations and buildings](https://github.com/0xPaladin/Fantasy-Map-Generator/wiki/Burg-organizations) ·
 [Characters](https://github.com/0xPaladin/Fantasy-Map-Generator/wiki/Characters) ·
 [Villains](https://github.com/0xPaladin/Fantasy-Map-Generator/wiki/Villains) ·
 [Living World](https://github.com/0xPaladin/Fantasy-Map-Generator/wiki/Living-World) ·

@@ -3,9 +3,13 @@ import { Controllers } from "@/controllers";
 import { currentContent } from "@/data/roster-store";
 import { Markets } from "@/model/economy/markets-generator";
 import { Prosperity } from "@/model/economy/prosperity";
+import { BurgDowntime } from "@/model/political/burg-downtime";
 import type { Burg } from "@/model/political/burgs-generator";
 import { Burgs } from "@/model/political/burgs-generator";
 import { Factions } from "@/model/political/factions-generator";
+import { FateSheets } from "@/model/political/fate-sheets";
+import { Kingdom } from "@/model/political/kingdom";
+import { settlementLevel } from "@/model/political/kingdom-settlements";
 import { Names } from "@/model/society/names-generator";
 import { Tags } from "@/model/tags";
 import { convertTemperature, getHeight, getMoneySymbol, getTemperatureLikeness } from "@/model/units";
@@ -24,7 +28,7 @@ import { clearMainTip, tip } from "@/ui/tooltips";
 import { escapeHtml } from "@/utils";
 import { openURL } from "@/utils/common-utils";
 import { sentences, t } from "@/utils/i18n";
-import { ensureEl, getPointer } from "@/utils/node-utils";
+import { ensureEl, findEl, getPointer } from "@/utils/node-utils";
 import { rn } from "@/utils/number-utils";
 import { MAX_ZOOM, PAN_ZOOM_IDENTITY, type PanZoom, panBy, zoomAt } from "@/utils/pan-zoom-utils";
 import { rand } from "@/utils/probability-utils";
@@ -286,6 +290,16 @@ function renderDialog(): void {
               <span id="burgWealth"></span>
               <span id="burgWealthEconomy" data-tip="${EconomyTerms.open()}" class="icon-chart-bar pointer" style="margin-left: 0.3em"></span>
             </div>
+            <div id="burgDowntimeLine" data-tip="${t("Pathfinder 1e organizations, teams, buildings and rooms")}" style="display: flex; align-items: center; gap: 0.3em; flex-wrap: wrap">
+              <div class="label">${t("Organizations")}:</div>
+              <span id="burgDowntimeSummary">—</span>
+              <button id="burgDowntimeManage" type="button" data-tip="${t("Manage organizations, teams, buildings and rooms")}">${t("Manage")}</button>
+            </div>
+            <div id="burgKingdomLine" data-tip="${t("Pathfinder 2e Kingmaker settlement: Urban Grid and structures")}" style="display: none; align-items: center; gap: 0.3em; flex-wrap: wrap">
+              <div class="label">${t("Kingdom settlement")}:</div>
+              <span id="burgKingdomSummary">—</span>
+              <button id="burgKingdomManage" type="button" data-tip="${t("Open the Settlement Editor")}">${t("Manage")}</button>
+            </div>
             <div data-tip="${t("Burg tags (comma-separated)")}">
               <div class="label"><label for="burgTags">${t("Tags")}:</label></div>
               <input
@@ -384,6 +398,8 @@ function renderDialog(): void {
   ensureEl("burgNameReCulture").addEventListener("click", generateNameCulture);
   ensureEl("burgPopulation").addEventListener("change", changePopulation);
   ensureEl("burgWealthEconomy").addEventListener("click", showBurgEconomy);
+  ensureEl("burgDowntimeManage").addEventListener("click", openBurgDowntime);
+  ensureEl("burgKingdomManage").addEventListener("click", openBurgKingdom);
   ensureEl("burgTags").addEventListener("change", changeTags);
   ensureEl("burgBody")
     .querySelectorAll<HTMLElement>(".burgFeature")
@@ -474,6 +490,8 @@ function updateBurgValues(): void {
   );
   ensureEl("burgWealth").innerHTML =
     `${getMoneySymbol()} ${rn(b.population! > 0 ? (b.product || 0) / b.population! : 0, 2)}`;
+  updateBurgDowntimeSummary(b);
+  updateBurgKingdomSummary(b);
   ensureEl<HTMLInputElement>("burgTags").value = Tags.format(b.tags);
 
   // update list and select culture
@@ -1063,6 +1081,71 @@ function showBurgEconomy(): void {
   Controllers.BurgEconomyOverview.open(id);
 }
 
+function openBurgDowntime(): void {
+  const id = getSelectedId();
+  Controllers.BurgOrganizationsEditor.open(id, () => {
+    const burg = pack.burgs[id];
+    if (burg) updateBurgDowntimeSummary(burg);
+  });
+}
+
+function updateBurgDowntimeSummary(burg: Burg): void {
+  const summary = findEl("burgDowntimeSummary");
+  if (!summary) return;
+  if (FateSheets.getRuleSystem() === "fate") {
+    const count = burg.fate?.organizations.length ?? 0;
+    summary.textContent = count ? `${t("{{count}} orgs", { count })} • FATE` : t("None");
+    return;
+  }
+  const downtime = burg.downtime;
+  if (!downtime || (!downtime.organizations.length && !downtime.buildings.length)) {
+    summary.textContent = t("None");
+    return;
+  }
+  const breakdown = BurgDowntime.calculateBurgBreakdown(burg);
+  summary.innerHTML = [
+    t("{{count}} orgs", { count: downtime.organizations.length }),
+    `<span data-tip="${t("People")}" style="border:1px solid #d4d4d4; border-radius:1em; padding:0 0.5em; background:#f7f7f7; white-space:nowrap">${breakdown.headcount} ${t("people")} <i class="icon-user"></i></span>`,
+    t("{{count}} buildings", { count: downtime.buildings.length })
+  ].join(" • ");
+}
+
+function openBurgKingdom(): void {
+  const id = getSelectedId();
+  const burg = pack.burgs[id];
+  if (!burg?.state || !Kingdom.get(burg.state)) {
+    tip(t("Found a kingdom first"), undefined, undefined, 3000);
+    return;
+  }
+  void Controllers.SettlementEditor.open(id, () => {
+    const updated = pack.burgs[id];
+    if (updated) updateBurgKingdomSummary(updated);
+  });
+}
+
+function updateBurgKingdomSummary(burg: Burg): void {
+  const line = findEl("burgKingdomLine");
+  const summary = findEl("burgKingdomSummary");
+  if (!line || !summary) return;
+  if (FateSheets.getRuleSystem() === "fate" || !burg.state || !Kingdom.get(burg.state)) {
+    line.style.display = "none";
+    return;
+  }
+  line.style.display = "flex";
+  const settlement = burg.kingdom;
+  if (!settlement) {
+    summary.textContent = t("Not started");
+    return;
+  }
+  const parts = [
+    t(settlement.type[0].toUpperCase() + settlement.type.slice(1)),
+    t("{{count}} structures", { count: settlement.structures.length })
+  ];
+  const level = settlementLevel(settlement);
+  if (level) parts.push(t("level {{level}}", { level }));
+  summary.textContent = parts.join(" • ");
+}
+
 function removeSelectedBurg(): void {
   const burgId = getSelectedId();
   const burg = pack.burgs[burgId];
@@ -1099,6 +1182,7 @@ function editBurgGroups(): void {
 
 function closeBurgEditor(): void {
   clearTimeout(previewSettleTimer);
+  if (Dialog.isOpen("burgOrganizationsDialog")) Dialog.close("burgOrganizationsDialog");
   if (ensureEl("burgRelocate").classList.contains("pressed")) toggleRelocateBurg();
   selected = null;
   ensureEl("burgPreviewObject").replaceChildren();

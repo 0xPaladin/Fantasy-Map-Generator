@@ -113,3 +113,137 @@ it("shows the OpenCiv city state and opens the Living inspector", () => {
   document.getElementById("burgLivingOpen")!.click();
   expect(inspect).toHaveBeenCalledWith("burg", 1);
 });
+
+it("summarises downtime and opens the organizations editor", () => {
+  document.body.innerHTML = '<div id="dialogs"></div><svg id="labels"></svg><svg id="burgIcons"></svg>';
+  options.app.mode = null;
+  vi.stubGlobal("grid", { cells: { temp: [20] } });
+  const manage = vi.fn();
+  Object.assign(Controllers, { BurgOrganizationsEditor: { open: manage } });
+  vi.stubGlobal("pack", {
+    burgs: [
+      null,
+      {
+        i: 1,
+        cell: 0,
+        state: 0,
+        name: "Polmabas",
+        group: "city",
+        population: 10,
+        downtime: {
+          organizations: [
+            {
+              id: "org1",
+              name: "Dockside Guild",
+              teams: [{ id: "t1", teamId: "soldiers", targetCapital: "gp" }],
+              buildingIds: []
+            }
+          ],
+          buildings: []
+        }
+      }
+    ],
+    cells: { province: [0], g: [0], h: [30] },
+    states: [{ name: "Neutrals" }],
+    cultures: []
+  });
+  Object.assign(Burgs, { getPreview: () => ({ link: preview, preview }) });
+  Object.assign(Production, { getBurgProduction: () => ({}) });
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+
+  BurgEditor.open(1);
+
+  const summary = document.getElementById("burgDowntimeSummary")!;
+  expect(summary.textContent).toContain("1 orgs");
+  expect(summary.textContent).toContain("5");
+  expect(summary.textContent).toContain("0 buildings");
+  expect(summary.querySelector(".icon-user")).not.toBeNull();
+  document.getElementById("burgDowntimeManage")!.click();
+  expect(manage).toHaveBeenCalledWith(1, expect.any(Function));
+});
+
+it("summarises the kingdom settlement and opens the Settlement Editor", () => {
+  document.body.innerHTML = '<div id="dialogs"></div><svg id="labels"></svg><svg id="burgIcons"></svg>';
+  options.app.mode = null;
+  options.map.ruleSystem = "pathfinder";
+  vi.stubGlobal("grid", { cells: { temp: [20] } });
+  const manage = vi.fn();
+  Object.assign(Controllers, { SettlementEditor: { open: manage } });
+  vi.stubGlobal("pack", {
+    burgs: [
+      null,
+      {
+        i: 1,
+        cell: 0,
+        state: 1,
+        name: "Polmabas",
+        group: "city",
+        population: 10,
+        kingdom: { type: "village", grids: [], structures: [] }
+      }
+    ],
+    cells: { province: [0], g: [0], h: [30] },
+    states: [
+      { name: "Neutrals" },
+      { name: "Valoria", fullName: "Kingdom of Valoria", kingdom: { version: 1, name: "Valoria" } }
+    ],
+    cultures: []
+  });
+  Object.assign(Burgs, { getPreview: () => ({ link: preview, preview }) });
+  Object.assign(Production, { getBurgProduction: () => ({}) });
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+
+  BurgEditor.open(1);
+
+  const line = document.getElementById("burgKingdomLine")!;
+  expect(line.style.display).toBe("flex");
+  expect(document.getElementById("burgKingdomSummary")?.textContent).toContain("Village");
+  document.getElementById("burgKingdomManage")!.click();
+  expect(manage).toHaveBeenCalledWith(1, expect.any(Function));
+});
+
+it("summarises FATE organizations when ruleSystem is fate", () => {
+  document.body.innerHTML = '<div id="dialogs"></div><svg id="labels"></svg><svg id="burgIcons"></svg>';
+  options.app.mode = null;
+  options.map.ruleSystem = "fate";
+  vi.stubGlobal("grid", { cells: { temp: [20] } });
+  Object.assign(Controllers, { BurgOrganizationsEditor: { open: vi.fn() } });
+  vi.stubGlobal("pack", {
+    burgs: [
+      null,
+      {
+        i: 1,
+        cell: 0,
+        state: 0,
+        name: "Polmabas",
+        group: "city",
+        population: 10,
+        fate: {
+          organizations: [
+            {
+              id: "forg1",
+              name: "Silver Guild",
+              aspects: [],
+              skills: [],
+              feats: [],
+              stress: { boxes: [1, 2, 3], filled: [false, false, false] },
+              consequences: [],
+              description: ""
+            }
+          ]
+        }
+      }
+    ],
+    cells: { province: [0], g: [0], h: [30] },
+    states: [{ name: "Neutrals" }],
+    cultures: []
+  });
+  Object.assign(Burgs, { getPreview: () => ({ link: preview, preview }) });
+  Object.assign(Production, { getBurgProduction: () => ({}) });
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
+
+  BurgEditor.open(1);
+
+  const summary = document.getElementById("burgDowntimeSummary")!;
+  expect(summary.textContent).toBe("1 orgs • FATE");
+});

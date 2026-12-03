@@ -163,6 +163,8 @@ Burgs (settlements) data is stored as an array of objects with strict element or
 - `type`: `string` - the burg's culture type (Generic, River, Lake, Naval, Nomadic, Hunting, Highland), which is about geography, not rank. Capital status is `capital`; size class is `group`. See [culture types](https://github.com/Azgaar/Fantasy-Map-Generator/wiki/Culture-types)
 - `group`: `string` - Burg classification and rendering group. It is also the default Label Group for the Burg label
 - `label`: `Label` - optional Burg-label overrides. Burg labels use the Burg name, coordinates, and `burg.group` by default; `label.group` can override only the label group
+- `downtime`: `BurgDowntimeState` - optional Pathfinder 1e organizations, teams, buildings and rooms. Absent until the user creates downtime content. See [pathfinder-downtime.md](pathfinder-downtime.md)
+- `kingdom`: `KingdomSettlement` - optional Pathfinder 2e Kingmaker settlement: Urban Grid (borders, walls, bridges, infrastructure, 36 lots per grid), structure instances and paid build credits. Created lazily on first edit; absent until then. See [kingdom-sheet.md](kingdom-sheet.md)
 - `coa`: `object` - heraldic emblem in [Armoria's COA format](https://github.com/Azgaar/armoria-api#readme), or picture emblem `{ icon: string, shield?: string }` referring to an icon in the library. Both forms may have optional `size`, `x` and `y` fields for map placement. A picture emblem can be clipped to a shield, but cannot be edited as heraldry in Armoria
 - `MFCG`: `number` - burg seed in [Medieval Fantasy City Generator](https://watabou.github.io/city-generator) (MFCG). If not provided, seed is combined from map seed and burg id
 - `link`: `string` - custom link to burg in MFCG. `MFCG` seed is not used if link is provided
@@ -181,6 +183,7 @@ The realm flags are mutually exclusive; a burg's realm (`surface`, `sky`, `under
 - `product`: `number` - net product (gross sell revenue minus ingredient costs) from the last production run
 - `treasury`: `number` - cash balance after the last economy run, below zero when the burg is in debt: reset to its adjustments minus its poll tax when production starts, then changed by ingredient purchases, post-tax sale revenue and demand-fill purchases. A market's center also takes the margin on each trade there, less the license fee, which the margin pays as it comes in and the treasury pays for what is left at the day's end.
 - `adjustments`: `{ name: string, value: number }[]` - optional, the burg's income or costs a day besides trade, as named lines set by the user (`Burgs.setAdjustments`): rents, gifts; negative for debts or upkeep. Their sum comes at dawn; kept on regeneration
+- `simAdjustments`: `{ name: string, value: number }[]` - optional sim-owned lines merged with the user's `adjustments`; downtime sync writes its `Downtime: <Organization>` lines here
 - `pollTaxPaid`: `number` - poll tax paid to its state in the last economy run: its state's `pollTax` × its population, 0 for a burg with no market or of the neutrals
 - `citadel`: `number` - `1` if burg has a castle, `0` if not. Used for MFCG
 - `plaza`: `number` - `1` if burg has a marketplace, `0` if not. Used for MFCG
@@ -190,6 +193,58 @@ The realm flags are mutually exclusive; a burg's realm (`surface`, `sky`, `under
 - `lock`: `boolean` - `true` if burg is locked (not affected by regeneration)
 - `removed`: `boolean` - `true` if burg is removed
 - `note`: `string` - optional. The user's note (legend) about the burg, as html. Removed with it
+
+### Burg downtime
+
+`burg.downtime` is optional and follows [pathfinder-downtime.md](pathfinder-downtime.md). It is absent until the user creates an organization or building, and dropped again when the last one and the capital pool are gone.
+
+- `organizations`: `BurgOrganization[]` - local Pathfinder organizations
+- `organizations.id`: `string` - organization instance id, unique within the burg
+- `organizations.name`: `string` - display name
+- `organizations.templateId`: `string` - optional key in `PF_ORGANIZATIONS_CATALOG`
+- `organizations.teams`: `BurgTeamInstance[]` - its constituent teams
+- `organizations.teams.id`: `string` - team instance id, unique within the organization
+- `organizations.teams.teamId`: `string` - key in `PF_TEAMS_CATALOG`
+- `organizations.teams.targetCapital`: `DowntimeCapitalType` - capital it earns
+- `organizations.teams.private`: `boolean` - hides the team from income calculations
+- `organizations.teams.customName`: `string` - optional squad name
+- `organizations.buildingIds`: `string[]` - linked `BurgBuilding` ids; a link keeps team earnings at 100%
+- `organizations.private`: `boolean` - stops the organization's own contributions
+- `organizations.syncToEconomy`: `boolean` - writes a `Downtime: <name>` line into `burg.simAdjustments`
+- `organizations.treasury`: `DowntimeCapitalPool` - optional saved capital: gp, goods, influence, labor and magic
+- `organizations.managers`: `BurgManagerAssignment[]` - optional managers: id, managerId, customName, wageGp and active
+- `organizations.parent`: `DowntimeOrganizationRef` - optional parent organization as `burgId` and `organizationId`
+- `organizations.note`: `string` - optional user note
+- `buildings`: `BurgBuilding[]` - local Pathfinder buildings
+- `buildings.id`: `string` - building instance id, unique within the burg
+- `buildings.name`: `string` - display name
+- `buildings.templateId`: `string` - optional key in `PF_BUILDINGS_CATALOG`
+- `buildings.rooms`: `BurgRoomInstance[]` - its constituent rooms
+- `buildings.rooms.id`: `string` - room instance id, unique within the building
+- `buildings.rooms.roomId`: `string` - key in `PF_ROOMS_CATALOG`
+- `buildings.rooms.targetCapital`: `DowntimeCapitalType` - capital the room earns
+- `buildings.rooms.private`: `boolean` - hides the room from income calculations
+- `buildings.rooms.customName`: `string` - optional room name
+- `buildings.rooms.furnished`: `boolean` - Furnishings augmentation, `+5` earnings
+- `buildings.rooms.fortified`: `boolean` - Fortification augmentation
+- `buildings.rooms.broken`: `boolean` - halves the room's earnings
+- `buildings.private`: `boolean` - zeroes the building's room earnings
+- `buildings.broken`: `boolean` - halves every room's earnings
+- `buildings.managers`: `BurgManagerAssignment[]` - optional managers: id, managerId, customName, wageGp and active
+- `buildings.vehicle`: `BurgVehicle` - optional mobile building: kind, status and currentBurgId
+- `buildings.note`: `string` - optional user note
+- `capital`: `DowntimeCapitalPool` - optional saved settlement capital
+- `capital.gp`: `number` - gold pieces in the pool
+- `capital.goods`: `number` - Goods in the pool
+- `capital.influence`: `number` - Influence in the pool
+- `capital.labor`: `number` - Labor in the pool
+- `capital.magic`: `number` - Magic in the pool
+
+### Burg fate
+
+`burg.fate` is optional and follows [fate-sheets.md](../plans/fate-sheets.md). It is absent until the user creates a FATE organization, and dropped again when the last one is removed.
+
+- `organizations`: `FateOrganization[]` - local FATE organizations (`id`, `name`, `aspects`, `skills`, `feats`, `stress`, `consequences`, `description`, optional `parent: { burgId, organizationId }`)
 
 ## States
 
@@ -234,6 +289,8 @@ States (countries) data is stored as an array of objects with strict element ord
 - `lock`: `boolean` - `true` if state is locked (not affected by regeneration)
 - `removed`: `boolean` - `true` if state is removed
 - `note`: `string` - optional. The user's note (legend) about the state, as html. Removed with it
+- `kingdom`: `KingdomSheet` - optional Pathfinder 2e Kingmaker kingdom sheet (abilities, skills, leaders, RP, Ruin, Unrest, fame, commodities, territory). Absent until the user founds a kingdom for the state; Size is never stored, it is derived from the state's provinces. See [kingdom-sheet.md](kingdom-sheet.md)
+- `fateKingdom`: `FateSheet` - optional FATE character-sheet kingdom (`name`, `aspects`, `skills`, `feats`, `stress`, `consequences`, `description`). Absent until created in FATE mode. See [fate-sheets.md](../plans/fate-sheets.md)
 
 ### Regiment
 

@@ -38,8 +38,19 @@ vi.mock("@/services/style-presets", () => ({
   StylePresetsService: { load: async () => ({ name: "default", styles: {} }) }
 }));
 
+function mapRecords(path: string): string[] {
+  const content = readFileSync(path, "utf8");
+  const svg = content.match(/<svg[^>]*id="map"[\s\S]*?<\/svg>/)?.[0];
+  if (!svg) return content.split(/\r?\n/);
+  const placeholder = "___SVG_CONTENT_PLACEHOLDER___";
+  return content
+    .replace(svg, placeholder)
+    .split(/\r?\n/)
+    .map(line => (line === placeholder ? svg : line));
+}
+
 it.each([18, 180])("keeps legacy custom labels after saving and reloading a font size of %s", async fontSize => {
-  const data = readFileSync("tests/fixtures/1.139.4.map", "utf8").split("\r\n");
+  const data = mapRecords("tests/fixtures/1.139.4.map");
   migrateLegacySettings("1.139.4", data);
   Options.applyLoaded(JSON.parse(data[1]));
   data[5] = data[5].replace(

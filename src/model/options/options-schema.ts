@@ -275,6 +275,7 @@ export const mapSchema = z.strictObject({
   lore,
   units,
   style: z.strictObject({ preset: z.string().min(1) }),
+  ruleSystem: z.enum(["pathfinder", "fate"]).default("pathfinder"),
   astral: z.boolean().default(false),
   /** Whole world / Northern / Tropical / Southern map placement, or Astral star chart */
   extents: z.enum(["whole", "northern", "tropical", "southern", "astral"]).default("whole"),

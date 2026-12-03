@@ -20,8 +20,19 @@ beforeEach(() => {
   vi.spyOn(console, "warn").mockImplementation(() => {});
 });
 
+function mapRecords(path: string): string[] {
+  const content = readFileSync(path, "utf8");
+  const svg = content.match(/<svg[^>]*id="map"[\s\S]*?<\/svg>/)?.[0];
+  if (!svg) return content.split(/\r?\n/);
+  const placeholder = "___SVG_CONTENT_PLACEHOLDER___";
+  return content
+    .replace(svg, placeholder)
+    .split(/\r?\n/)
+    .map(line => (line === placeholder ? svg : line));
+}
+
 function legacyFile() {
-  return readFileSync("tests/fixtures/1.143.1.map", "utf8").split("\r\n");
+  return mapRecords("tests/fixtures/1.143.1.map");
 }
 
 it("converts the pipe settings still written by master 1.151.2", () => {
@@ -94,7 +105,7 @@ it("migrates definition sets before validating them", () => {
 });
 
 it("preserves legacy burg groups with comma-separated biome filters through a reload", () => {
-  const data = readFileSync("tests/fixtures/1.139.4.map", "utf8").split("\r\n");
+  const data = mapRecords("tests/fixtures/1.139.4.map");
   migrateLegacySettings("1.139.4", data);
   Options.applyLoaded(JSON.parse(data[1])); // pre-lore.history settings repair with a warning on this first load
   vi.mocked(console.warn).mockClear();

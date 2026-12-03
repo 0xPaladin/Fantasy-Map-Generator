@@ -14,6 +14,8 @@ import { Names } from "@/model/society/names-generator";
 import { Population } from "@/model/society/population-generator";
 import { Tags } from "@/model/tags";
 import type { Emblem } from "@/types/emblems";
+import type { FateSheet } from "@/types/fate";
+import type { KingdomSheet } from "@/types/kingdom";
 import { getMixedColor, getRandomColor, getSectorColor, requireColor } from "@/utils/color-utils";
 import { FlatQueue } from "@/utils/flat-queue";
 import { getAdjective, replaceWholeWord, trimVowels } from "@/utils/language-utils";
@@ -67,6 +69,10 @@ export interface State {
   economy: StateFinance;
   label?: Label;
   note?: string;
+  /** Pathfinder 2e Kingmaker kingdom sheet; see docs/architecture/kingdom-sheet.md */
+  kingdom?: KingdomSheet;
+  /** FATE character-sheet kingdom; see docs/plans/fate-sheets.md */
+  fateKingdom?: FateSheet;
 }
 
 /** Expenses in whole percents of taxes, may sum past 100; corruption: percent officials pocket */

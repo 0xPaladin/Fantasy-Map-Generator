@@ -89,6 +89,7 @@ class OptionsModel {
           population: { scale: 1000, urbanization: { rate: 1, density: 10 } }
         },
         style: { preset: "default" },
+        ruleSystem: "pathfinder",
         astral: false,
         extents: "whole",
         burgs: { groups: Burgs.getDefaultGroups() },

@@ -18,11 +18,11 @@ test("cached instructions contain the map rules, operations and data fields", ()
 });
 
 // About 3.5 characters per token: keeps the fixed prompt under about 4.9k tokens.
-// The multi-realm networks, creature profiles and the schemes/stash surface add their fields and
-// operations; 17_000 still fits the budget.
+// The multi-realm networks, creature profiles, the schemes/stash surface and the kingdom sheet add
+// their fields and operations; 17_200 still fits the budget.
 test("cached instructions stay compact", () => {
   const [cached] = systemBlocks();
-  expect(cached.text.length).toBeLessThan(17_000);
+  expect(cached.text.length).toBeLessThan(17_200);
 });
 
 test("generated context matches the codebase and Knowledge Base", () => {

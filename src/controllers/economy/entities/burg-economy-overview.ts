@@ -651,7 +651,7 @@ function renderStats(burg: Burg): void {
     ensureEl(`${dialogId}SimAdjustments`),
     burg.simAdjustments ?? [],
     t(
-      "Lines the Living World writes (public works, troubles, factions); they merge with your adjustments and take effect when production is regenerated"
+      "Lines the Living World and downtime write (public works, troubles, factions); they merge with your adjustments and take effect when production is regenerated"
     ),
     signed
   );

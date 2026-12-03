@@ -14,7 +14,8 @@ vi.mock("@/controllers", () => ({
     ColorPicker: { open: vi.fn(), close: vi.fn() },
     EmblemsEditor: { open: vi.fn() },
     BurgsOverview: { open: vi.fn() },
-    NotesEditor: { open: vi.fn() }
+    NotesEditor: { open: vi.fn() },
+    KingdomSheet: { open: vi.fn() }
   }
 }));
 vi.mock("@/renderers/draw-emblems", () => ({ redrawEmblem: vi.fn(), removeEmblem: vi.fn() }));
@@ -208,5 +209,35 @@ describe("StatesEditor", () => {
     expect((pack.states[1] as { alignment?: string }).alignment).toBe("chaotic");
     expect(valoriaRow.dataset.alignment).toBe("chaotic");
     expect(select!.style.color).toBeTruthy();
+  });
+
+  it("renders the kingdom sheet pencil next to the notes icon and opens the sheet on click", async () => {
+    const { Controllers } = await import("@/controllers");
+    StatesEditor.open();
+
+    const valoriaRow = document.querySelector('#statesBodySection .states[data-id="1"]') as HTMLElement;
+    const pencil = valoriaRow.querySelector<HTMLElement>('span[data-col="kingdom"].icon-pencil');
+    expect(pencil).not.toBeNull();
+    // the pencil sits immediately to the left of the notes icon
+    expect(pencil!.nextElementSibling?.matches('[data-col="note"]')).toBe(true);
+    // no sheet yet: rendered inactive
+    expect(pencil!.classList.contains("inactive")).toBe(true);
+
+    pencil!.click();
+    expect(Controllers.KingdomSheet.open).toHaveBeenCalledWith(1);
+
+    const neutralsRow = document.querySelector('#statesBodySection .states[data-id="0"]') as HTMLElement;
+    expect(neutralsRow.querySelector('div[data-col="kingdom"]')).not.toBeNull();
+  });
+
+  it("activates the kingdom pencil from state.fateKingdom when ruleSystem is fate", () => {
+    (options.map as { ruleSystem?: string }).ruleSystem = "fate";
+    (pack.states[1] as { fateKingdom?: { name: string } }).fateKingdom = { name: "FATE Valoria" };
+    StatesEditor.open();
+
+    const valoriaRow = document.querySelector('#statesBodySection .states[data-id="1"]') as HTMLElement;
+    const pencil = valoriaRow.querySelector<HTMLElement>('span[data-col="kingdom"].icon-pencil')!;
+    expect(pencil.classList.contains("inactive")).toBe(false);
+    expect(pencil.dataset.tip).toContain("FATE Valoria");
   });
 });
